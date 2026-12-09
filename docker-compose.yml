@@ -18,6 +18,9 @@ services:
       JWT_SECRET: ${JWT_SECRET}
       ADMIN_EMAIL: ${ADMIN_EMAIL}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      # La EC2 comparte RAM con 4 proyectos (test y prod): heap acotado y GC simple.
+      JAVA_TOOL_OPTIONS: "-Xms64m -Xmx224m -XX:MaxMetaspaceSize=128m -Xss512k -XX:+UseSerialGC -XX:TieredStopAtLevel=1"
+    mem_limit: 448m
     networks:
       - app
 
@@ -31,6 +34,7 @@ services:
     restart: unless-stopped
     depends_on:
       - backend
+    mem_limit: 32m
     networks:
       - app
 
