@@ -10,9 +10,11 @@
 //  - Login y registro (/auth/) nunca se guardan.
 //
 // La URL de la API llega en el parámetro ?api= con el que la página registra este archivo (ver main.jsx).
-const ESTATICOS = 'lana-estaticos-v4'
-const DATOS = 'lana-datos' // la página la vacía al entrar y al salir (ver api.js)
 const RAIZ = self.registration.scope // ej. https://dominio/lana/
+// Test y prod comparten dominio: los nombres de caché llevan la ruta (/lana/ o /lana-test/) para no mezclarse.
+const AMBITO = new URL(RAIZ).pathname
+const ESTATICOS = `lana-estaticos-v5:${AMBITO}`
+const DATOS = `lana-datos:${AMBITO}` // la página la vacía al entrar y al salir (ver api.js)
 const RAIZ_API = new URL(self.location).searchParams.get('api') // ej. https://dominio/lana-api/
 const BASE = ['', 'index.html', 'manifest.webmanifest', 'favicon.svg', 'icon-192.png', 'icon-512.png'].map((p) => RAIZ + p)
 
@@ -20,11 +22,15 @@ self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(ESTATICOS).then((c) => c.addAll(BASE)).then(() => self.skipWaiting()))
 })
 
-// Al activarse, borra las cachés de la interfaz de versiones anteriores.
+// Al activarse, borra solo las cachés viejas de Lana de ESTE ambiente. El dominio lo comparten otras apps
+// (kahvi, ecochain, cotiza): sus cachés no se tocan.
+const esCacheVieja = (k) =>
+  k !== ESTATICOS && k !== DATOS && (k.endsWith(`:${AMBITO}`) || k === 'lana-datos' || /^lana-estaticos-v\d+$/.test(k))
+
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then((claves) => Promise.all(claves.filter((k) => k !== ESTATICOS && k !== DATOS).map((k) => caches.delete(k))))
+      .then((claves) => Promise.all(claves.filter((k) => k.startsWith('lana-') && esCacheVieja(k)).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   )
 })
