@@ -1,0 +1,34 @@
+# Nginx procesa este archivo con envsubst: ${DOMAIN} se reemplaza por la variable de entorno del contenedor.
+
+# HTTP: solo sirve el reto de Let's Encrypt y redirige todo lo demás a HTTPS.
+server {
+    listen 80;
+    server_name ${DOMAIN};
+
+    location /.well-known/acme-challenge/ { root /var/www/certbot; }
+    location / { return 301 https://$host$request_uri; }
+}
+
+# HTTPS: una sola configuración para todas las apps (cada app define sus "location" en /etc/nginx/apps).
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name ${DOMAIN};
+
+    ssl_certificate     /etc/letsencrypt/live/${DOMAIN}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/${DOMAIN}/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "SAMEORIGIN" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+
+    client_max_body_size 5m;
+
+    # DNS interno de Docker. Con él Nginx resuelve los contenedores al momento de cada petición,
+    # así que arranca aunque alguna app esté apagada y se entera cuando se recrea un contenedor.
+    resolver 127.0.0.11 valid=10s ipv6=off;
+
+    include /etc/nginx/apps/*.conf;
+}

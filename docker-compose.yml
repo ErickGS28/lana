@@ -1,0 +1,40 @@
+# Despliegue de Lana (un ambiente por proyecto de compose: lana-test y lana-prod).
+# - Sin "ports": nada se publica en el host. Solo el proxy inverso (infra/) recibe tráfico.
+# - Cada ambiente usa su PROPIA red (lana-test-net / lana-prod-net), creada por el Jenkinsfile, a la que
+#   también se conectan el proxy y MySQL. Así test y prod no se ven entre sí ni ven a otros proyectos.
+# - Cada ambiente usa su propia base de datos y su propio usuario de MySQL.
+# - Las variables vienen del archivo .env del ambiente (en Jenkins: credential tipo "Secret file").
+services:
+  backend:
+    container_name: lana-${STAGE}-back
+    build: ./backend
+    restart: unless-stopped
+    environment:
+      DB_URL: jdbc:mysql://shared-mysql:3306/${DB_NAME}?serverTimezone=UTC
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      CORS_ORIGINS: ${CORS_ORIGINS}
+      SEED_DEMO: ${SEED_DEMO:-false}
+      JWT_SECRET: ${JWT_SECRET}
+      ADMIN_EMAIL: ${ADMIN_EMAIL}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+    networks:
+      - app
+
+  frontend:
+    container_name: lana-${STAGE}-front
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: ${PUBLIC_API}
+        VITE_BASE: ${PUBLIC_BASE}
+    restart: unless-stopped
+    depends_on:
+      - backend
+    networks:
+      - app
+
+networks:
+  app:
+    name: lana-${STAGE}-net
+    external: true

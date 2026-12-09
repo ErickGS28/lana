@@ -1,0 +1,82 @@
+# Infraestructura compartida de la EC2. Se levanta UNA vez (a mano o con su propio job) y sirve a todos los proyectos.
+#   - proxy   : Nginx, único punto de entrada (80 y 443). Reparte por ruta: /lana/, /lana-api/, etc.
+#   - certbot : renueva el certificado SSL de Let's Encrypt cada 12 h.
+#   - mysql   : MySQL 8 compartido; cada proyecto usa su propia base de datos.
+# Cada proyecto/ambiente tiene su PROPIA red (lana-prod-net, lana-test-net...). El pipeline conecta a ella el proxy y MySQL,
+# así las apps solo ven a MySQL y al proxy, nunca a las apps de otros proyectos. Las apps NO publican puertos.
+services:
+  proxy:
+    container_name: edge-proxy
+    image: nginx:alpine
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./proxy/templates:/etc/nginx/templates:ro
+      - ./proxy/snippets:/etc/nginx/snippets:ro
+      - ./proxy/apps:/etc/nginx/apps:ro
+      - ./data/certbot/conf:/etc/letsencrypt:ro
+      - ./data/certbot/www:/var/www/certbot:ro
+    # Recarga Nginx cada 6 h para que tome el certificado renovado.
+    # Se pasa por /docker-entrypoint.sh para que Nginx procese la plantilla (envsubst) antes de arrancar.
+    command: /bin/sh -c 'while :; do sleep 6h & wait $${!}; nginx -s reload; done & exec /docker-entrypoint.sh nginx -g "daemon off;"'
+    networks:
+      - infra
+
+  certbot:
+    container_name: edge-certbot
+    image: certbot/certbot
+    restart: unless-stopped
+    volumes:
+      - ./data/certbot/conf:/etc/letsencrypt
+      - ./data/certbot/www:/var/www/certbot
+    entrypoint: /bin/sh -c 'trap exit TERM; while :; do certbot renew --webroot -w /var/www/certbot --quiet; sleep 12h & wait $${!}; done'
+    networks:
+      - infra
+
+  mysql:
+    container_name: shared-mysql
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+    # La EC2 tiene poca RAM: se recorta el buffer de InnoDB y se apaga performance_schema.
+    command: --innodb-buffer-pool-size=96M --performance-schema=OFF --max-connections=60
+    ports:
+      - "3306:3306" # único puerto de base de datos abierto al exterior
+    volumes:
+      - mysqldata:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      retries: 20
+    networks:
+      - infra
+
+  # PostgreSQL compartido: solo lo usa kahvi (los demas proyectos usan MySQL). Sin puerto publicado.
+  postgres:
+    container_name: shared-postgres
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      retries: 20
+    networks:
+      - infra
+
+volumes:
+  mysqldata:
+  pgdata:
+
+networks:
+  infra:
+    name: infra-net
