@@ -4,12 +4,14 @@
 const API = import.meta.env.VITE_API_URL ?? 'http://localhost:8080/api'
 // URL absoluta de la API (con / al final). Se le pasa al service worker para que sepa qué peticiones son de datos.
 export const API_ABSOLUTA = new URL(API, window.location.href).href.replace(/\/?$/, '/')
-const CLAVE = 'lana.sesion'
+// Test y prod comparten dominio: la sesión y la caché de datos llevan la ruta base (/lana/ o /lana-test/).
+const AMBITO = import.meta.env.BASE_URL
+const CLAVE = `lana.sesion:${AMBITO}`
 
 // ---- Sesión (se guarda en localStorage para sobrevivir a recargas) ----
-// El service worker guarda en la caché "lana-datos" las respuestas de la API para poder consultarlas sin conexión.
+// El service worker guarda en la caché "lana-datos:<ruta>" las respuestas de la API para poder consultarlas sin conexión.
 // Esa caché se vacía al entrar y al salir, para que nadie vea datos de la sesión anterior.
-const limpiarDatosOffline = () => { if ('caches' in window) caches.delete('lana-datos') }
+const limpiarDatosOffline = () => { if ('caches' in window) caches.delete(`lana-datos:${AMBITO}`) }
 
 export const sesion = {
   leer() {
