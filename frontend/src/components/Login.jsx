@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { api, sesion } from '../api'
-import Logo from './Logo'
 
 /** Pantalla de inicio de sesión y de registro (alternan con un enlace). */
 export default function Login({ onEntrar }) {
@@ -30,11 +29,6 @@ export default function Login({ onEntrar }) {
 
   return (
     <main className="login">
-      <div className="login-marca">
-        <Logo size={56} />
-        <h1>Lana</h1>
-        <p>Sabe a dónde se va tu lana</p>
-      </div>
 
       <form className="panel formulario" onSubmit={enviar}>
         <h2>{registro ? 'Crea tu cuenta' : 'Inicia sesión'}</h2>
